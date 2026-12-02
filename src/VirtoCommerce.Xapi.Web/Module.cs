@@ -89,6 +89,7 @@ namespace VirtoCommerce.Xapi.Web
                     .AddUserContextBuilder(async context => await context.BuildGraphQLUserContextAsync())
                     .AddDataLoader()
                     .AddValidationRule<ContentTypeValidationRule>()
+                    .AddValidationRule<ResultWindowValidationRule>(true)
                     .AddWebSocketAuthentication<SubscriptionsUserContextResolver>();
 
                 if (!IsSchemaIntrospectionEnabled)
