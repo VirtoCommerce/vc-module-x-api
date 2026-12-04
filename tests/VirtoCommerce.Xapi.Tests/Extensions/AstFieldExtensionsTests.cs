@@ -65,7 +65,48 @@ namespace VirtoCommerce.Xapi.Tests.Extensions
 
             var act = () => Task.Run(() => GetPaths(query));
 
-            await act.Should().ThrowAsync<ExecutionError>();
+            await act.Should().ThrowAsync<ExecutionError>().WithMessage("*number of field paths*");
+        }
+
+        [Fact]
+        public void GetAllNodesPaths_TooDeepQuery_Throws()
+        {
+            var query = BuildFragmentChain(depth: 110, fieldNames: ["child"]);
+
+            var act = () => GetPaths(query);
+
+            act.Should().Throw<ExecutionError>().WithMessage("*too deep*");
+        }
+
+        [Theory]
+        [InlineData(true, new[] { "product.id", "product.name" })]
+        [InlineData(false, new[] { "product.id" })]
+        public void GetAllNodesPaths_IncludeDirectiveWithVariable_FollowsVariable(bool include, string[] expected)
+        {
+            const string query = """
+                query ($withName: Boolean!) {
+                  product { id ...Name }
+                }
+                fragment Name on Product { name @include(if: $withName) }
+                """;
+
+            var variables = new Variables();
+            variables.Add(new Variable("withName", null!) { Value = include, IsDefault = false });
+
+            var paths = GetPaths(query, variables: variables);
+
+            paths.Should().Equal(expected);
+        }
+
+        [Fact]
+        public void GetAllNodesPaths_NoContext_ReturnsRootFieldNames()
+        {
+            var document = Parser.Parse("query { product { id name } }");
+            var rootField = document.Definitions.OfType<GraphQLOperationDefinition>().First().SelectionSet.Selections.OfType<GraphQLField>().First();
+
+            var paths = new[] { (rootField, (FieldType)null) }.GetAllNodesPaths(null).ToArray();
+
+            paths.Should().Equal("product");
         }
 
         [Fact]
@@ -106,7 +147,7 @@ namespace VirtoCommerce.Xapi.Tests.Extensions
             return schema;
         }
 
-        private static string[] GetPaths(string query, CancellationToken cancellationToken = default)
+        private static string[] GetPaths(string query, CancellationToken cancellationToken = default, Variables variables = null)
         {
             var document = Parser.Parse(query);
             var operation = document.Definitions.OfType<GraphQLOperationDefinition>().First();
@@ -116,7 +157,7 @@ namespace VirtoCommerce.Xapi.Tests.Extensions
             {
                 Document = document,
                 Schema = CreateSchema(),
-                Variables = Variables.None,
+                Variables = variables ?? Variables.None,
                 CancellationToken = cancellationToken,
             };
 
