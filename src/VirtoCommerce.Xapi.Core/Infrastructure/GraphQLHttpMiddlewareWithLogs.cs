@@ -48,29 +48,68 @@ namespace VirtoCommerce.Xapi.Core.Infrastructure
             IServiceProvider serviceProvider,
             IDictionary<string, object> userContext)
         {
-            // skip Playground schema introspection queries
-            if (request?.OperationName == "IntrospectionQuery")
+            ExecutionResult result = null;
+            try
             {
-                return await base.ExecuteRequestAsync(context, request, serviceProvider, userContext);
+                result = await base.ExecuteRequestAsync(context, request, serviceProvider, userContext);
+                return result;
+            }
+            finally
+            {
+                // enrich the server activity created by AspNetCore OTel instrumentation, also when execution throws
+                var activity = Activity.Current;
+                if (activity != null)
+                {
+                    EnrichActivity(activity, request, result);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Describes the executed operation on the request activity. The operation type and root fields come from the
+        /// parsed document, so they reflect what the server ran. Pure introspection queries (every root field is a
+        /// <c>__</c> meta-field) are left as is, and the telemetry filter drops them as before.
+        /// </summary>
+        protected virtual void EnrichActivity(Activity activity, GraphQLRequest request, ExecutionResult result)
+        {
+            var operation = result?.Operation;
+            var rootFields = GraphQLOperationInfo.GetRootFieldNames(result?.Document, operation);
+
+            if (GraphQLOperationInfo.IsIntrospectionOnly(operation, rootFields))
+            {
+                return;
             }
 
-            // enrich the server activity created by AspNetCore OTel instrumentation
-            var activity = Activity.Current;
-            if (activity != null && request?.OperationName.IsNullOrEmpty() == false)
+            var operationName = operation?.Name?.StringValue;
+            if (operationName.IsNullOrEmpty())
             {
-                activity.DisplayName = $"POST graphql/{request.OperationName}";
-                activity.SetTag("http.route", $"graphql/{request.OperationName}");
-                activity.SetTag("graphql.type", "GraphQL");
+                operationName = operation == null ? request?.OperationName : null;
             }
 
-            var result = await base.ExecuteRequestAsync(context, request, serviceProvider, userContext);
+            var route = operationName.IsNullOrEmpty() ? "graphql" : $"graphql/{operationName}";
+            activity.DisplayName = $"POST {route}";
+            activity.SetTag("http.route", route);
+            activity.SetTag("graphql.type", "GraphQL");
 
-            if (!result.Errors.IsNullOrEmpty() && activity != null)
+            if (!operationName.IsNullOrEmpty())
+            {
+                activity.SetTag("graphql.operation.name", operationName);
+            }
+
+            if (operation != null)
+            {
+                activity.SetTag("graphql.operation.type", operation.Operation.ToString().ToLowerInvariant());
+            }
+
+            if (rootFields.Count > 0)
+            {
+                activity.SetTag("graphql.operation.root_fields", string.Join(",", rootFields));
+            }
+
+            if (result != null && !result.Errors.IsNullOrEmpty())
             {
                 TrackErrors(activity, result.Errors);
             }
-
-            return result;
         }
 
         private static void TrackErrors(Activity activity, ExecutionErrors errors)

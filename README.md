@@ -44,6 +44,14 @@ Other modules that add additional Xapi Scenarios:
 * VirtoCommerce.FileExperienceApi
 * VirtoCommerce.WhiteLabeling
 
+## Request Telemetry
+Each GraphQL request is recorded on the ASP.NET Core server activity, which any configured OpenTelemetry exporter (Application Insights, OTLP) picks up:
+* Display name and `http.route`: `POST graphql/{operation name}`, or `POST graphql` for an unnamed operation.
+* `graphql.operation.name`, `graphql.operation.type` (`query`, `mutation`, `subscription`) and `graphql.operation.root_fields` (the root fields the operation selects, aliases ignored) are taken from the parsed document.
+* `graphql.error.codes` lists the error codes of a failed request.
+
+A query whose root fields are all introspection meta-fields (`__schema`, `__type`, `__typename`) is not enriched, so with the Application Insights module installed the plain `POST /graphql` request is not exported. Every other request is exported, whatever operation name the client sends.
+
 ## Documentation
 
 * [Experience API Documentation](https://docs.virtocommerce.org/platform/developer-guide/GraphQL-Storefront-API-Reference-xAPI/)
