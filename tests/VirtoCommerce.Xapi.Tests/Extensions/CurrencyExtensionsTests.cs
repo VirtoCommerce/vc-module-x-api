@@ -54,4 +54,25 @@ public class CurrencyExtensionsTests
         // Assert: 7.20 -> 7
         new Money(7.2m, result).Amount.Should().Be(7m);
     }
+
+    // VCST-7020: the copy is created with the default 2 digits, so its number format must follow DecimalDigits
+    [Theory]
+    [InlineData(0, "T7")]
+    [InlineData(3, "T7.200")]
+    public void GetCurrencyForLanguage_NumberFormatFollowsDecimalDigits(int decimalDigits, string expectedFormatted)
+    {
+        // Arrange
+        var currency = new Currency(new Language("en-US"), code: "TST", name: "Test", symbol: "T", exchangeRate: 1)
+        {
+            DecimalDigits = decimalDigits,
+            RoundingPolicy = new DefaultMoneyRoundingPolicy(),
+        };
+
+        // Act
+        var result = new[] { currency }.GetCurrencyForLanguage("TST", "en-US");
+
+        // Assert
+        result.NumberFormat.CurrencyDecimalDigits.Should().Be(decimalDigits);
+        new Money(7.2m, result).ToString(showDecimalDigits: true, showCurrencySymbol: true).Should().Be(expectedFormatted);
+    }
 }

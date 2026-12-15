@@ -20,7 +20,7 @@ namespace VirtoCommerce.Xapi.Core.Extensions
             }
 
             //Clone currency with specified language
-            return new Currency(
+            var result = new Currency(
                 cultureName != null ? new Language(cultureName) : Language.InvariantLanguage,
                 currency.Code,
                 currency.Name,
@@ -34,6 +34,11 @@ namespace VirtoCommerce.Xapi.Core.Extensions
                 MidpointRounding = currency.MidpointRounding,
                 DecimalDigits = currency.DecimalDigits,
             };
+
+            // The constructor sets the number format from the default 2 digits; DecimalDigits set afterwards does not update it
+            result.NumberFormat.CurrencyDecimalDigits = currency.DecimalDigits;
+
+            return result;
         }
     }
 }
