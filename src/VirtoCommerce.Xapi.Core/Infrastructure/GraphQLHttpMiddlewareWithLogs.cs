@@ -8,6 +8,7 @@ using GraphQL;
 using GraphQL.Server.Transports.AspNetCore;
 using GraphQL.Transport;
 using GraphQL.Types;
+using GraphQLParser.AST;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -80,36 +81,34 @@ namespace VirtoCommerce.Xapi.Core.Infrastructure
                 return;
             }
 
-            var operationName = operation?.Name?.StringValue;
-            if (operationName.IsNullOrEmpty())
-            {
-                operationName = operation == null ? request?.OperationName : null;
-            }
-
+            var operationName = GetOperationName(request, operation);
             var route = operationName.IsNullOrEmpty() ? "graphql" : $"graphql/{operationName}";
             activity.DisplayName = $"POST {route}";
             activity.SetTag("http.route", route);
             activity.SetTag("graphql.type", "GraphQL");
 
-            if (!operationName.IsNullOrEmpty())
-            {
-                activity.SetTag("graphql.operation.name", operationName);
-            }
+            SetOperationTags(activity, operationName, operation, rootFields);
 
-            if (operation != null)
-            {
-                activity.SetTag("graphql.operation.type", operation.Operation.ToString().ToLowerInvariant());
-            }
-
-            if (rootFields.Count > 0)
-            {
-                activity.SetTag("graphql.operation.root_fields", string.Join(",", rootFields));
-            }
-
-            if (result != null && !result.Errors.IsNullOrEmpty())
+            if (result?.Errors.IsNullOrEmpty() == false)
             {
                 TrackErrors(activity, result.Errors);
             }
+        }
+
+        private static string GetOperationName(GraphQLRequest request, GraphQLOperationDefinition operation)
+        {
+            // the name in the parsed document; the request value only when the document could not be parsed
+            return operation != null
+                ? operation.Name?.StringValue
+                : request?.OperationName;
+        }
+
+        private static void SetOperationTags(Activity activity, string operationName, GraphQLOperationDefinition operation, IList<string> rootFields)
+        {
+            // SetTag with a null value adds nothing
+            activity.SetTag("graphql.operation.name", operationName.IsNullOrEmpty() ? null : operationName);
+            activity.SetTag("graphql.operation.type", operation?.Operation.ToString().ToLowerInvariant());
+            activity.SetTag("graphql.operation.root_fields", rootFields.Count > 0 ? string.Join(",", rootFields) : null);
         }
 
         private static void TrackErrors(Activity activity, ExecutionErrors errors)
