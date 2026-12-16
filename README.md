@@ -46,11 +46,13 @@ Other modules that add additional Xapi Scenarios:
 
 ## Request Telemetry
 Each GraphQL request is recorded on the ASP.NET Core server activity, which any configured OpenTelemetry exporter (Application Insights, OTLP) picks up:
-* Display name and `http.route`: `POST graphql/{operation name}`, or `POST graphql` for an unnamed operation.
-* `graphql.operation.name`, `graphql.operation.type` (`query`, `mutation`, `subscription`) and `graphql.operation.root_fields` (the root fields the operation selects, aliases ignored) are taken from the parsed document.
+* Display name and `http.route`: `{method} graphql/{operation name}`, or `{method} graphql` when the operation has no name or cannot be determined (an unknown operation name, a document that does not parse).
+* `graphql.operation.name`, `graphql.operation.type` (`query`, `mutation`, `subscription`) and `graphql.operation.root_fields` (the root fields the operation selects, aliases ignored, `@skip`/`@include` not evaluated) are taken from the parsed document, also when validation fails.
+* `graphql.request.operation_name` keeps the operation name the client sent, only when the operation cannot be determined from the document.
+* A batched request is described as a whole: names, types and root fields of all its operations (sorted, comma-separated) and `graphql.batch.size`.
 * `graphql.error.codes` lists the error codes of a failed request.
 
-A query whose root fields are all introspection meta-fields (`__schema`, `__type`, `__typename`) is not enriched, so with the Application Insights module installed the plain `POST /graphql` request is not exported. Every other request is exported, whatever operation name the client sends.
+A query whose root fields are all introspection meta-fields (`__schema`, `__type`, `__typename`) and that has no errors is not enriched, so with the Application Insights module installed the plain `/graphql` request is not exported. Every other request that reaches execution is exported, whatever operation name the client sends. Requests rejected before execution (a body that cannot be read, an unsupported content type) are not enriched and are not exported, as before.
 
 ## Documentation
 
