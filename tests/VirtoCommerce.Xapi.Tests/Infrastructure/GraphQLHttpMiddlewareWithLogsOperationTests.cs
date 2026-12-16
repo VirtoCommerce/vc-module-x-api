@@ -151,7 +151,7 @@ public class GraphQLHttpMiddlewareWithLogsOperationTests
     {
         using var activity = StartActivity();
         var middleware = new TestMiddleware();
-        var context = middleware.CreateContext();
+        var context = TestMiddleware.CreateContext();
         var operations = new List<(string Query, string Name)>
         {
             ("mutation Change { change }", "Change"),
@@ -180,7 +180,7 @@ public class GraphQLHttpMiddlewareWithLogsOperationTests
     {
         using var activity = StartActivity();
         var middleware = new TestMiddleware();
-        var context = middleware.CreateContext();
+        var context = TestMiddleware.CreateContext();
 
         await Task.WhenAll(Enumerable.Range(0, 8).Select(i =>
             i % 2 == 0
@@ -198,7 +198,7 @@ public class GraphQLHttpMiddlewareWithLogsOperationTests
     {
         using var activity = StartActivity();
         var middleware = new TestMiddleware();
-        var context = middleware.CreateContext();
+        var context = TestMiddleware.CreateContext();
 
         await middleware.ExecuteAsync("query Items { item }", "Items", context);
         await middleware.ExecuteAsync("{ item }", null, context);
@@ -212,7 +212,7 @@ public class GraphQLHttpMiddlewareWithLogsOperationTests
     {
         using var activity = StartActivity();
         var middleware = new TestMiddleware();
-        var context = middleware.CreateContext(HttpMethods.Get);
+        var context = TestMiddleware.CreateContext(HttpMethods.Get);
 
         await middleware.ExecuteAsync("query Items { item }", "Items", context);
 
@@ -293,7 +293,7 @@ public class GraphQLHttpMiddlewareWithLogsOperationTests
             Mock.Of<IHostApplicationLifetime>(x => x.ApplicationStopping == CancellationToken.None),
             NullLogger<GraphQLHttpMiddlewareWithLogs<ISchema>>.Instance)
     {
-        public HttpContext CreateContext(string method = null)
+        public static DefaultHttpContext CreateContext(string method = null)
         {
             var context = new DefaultHttpContext();
             context.Request.Method = method ?? HttpMethods.Post;

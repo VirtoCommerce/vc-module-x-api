@@ -44,16 +44,30 @@ public sealed class GraphQLOperationRecord
             (document, operation) = ParseRequest(request);
         }
 
+        return Describe(request, document, operation, result?.Errors);
+    }
+
+    private static GraphQLOperationRecord Describe(GraphQLRequest request, GraphQLDocument document, GraphQLOperationDefinition operation, ExecutionErrors errors)
+    {
         var rootFields = GraphQLOperationInfo.GetRootFieldNames(document, operation);
+
+        if (operation == null)
+        {
+            return new GraphQLOperationRecord
+            {
+                RequestedName = request?.OperationName,
+                RootFields = rootFields,
+                Errors = errors?.ToList() ?? [],
+            };
+        }
 
         return new GraphQLOperationRecord
         {
-            Name = operation?.Name?.StringValue,
-            RequestedName = operation == null ? request?.OperationName : null,
-            Type = operation?.Operation.ToString().ToLowerInvariant(),
+            Name = operation.Name?.StringValue,
+            Type = operation.Operation.ToString().ToLowerInvariant(),
             RootFields = rootFields,
             IsIntrospectionOnly = GraphQLOperationInfo.IsIntrospectionOnly(operation, rootFields),
-            Errors = result?.Errors?.ToList() ?? [],
+            Errors = errors?.ToList() ?? [],
         };
     }
 
@@ -74,12 +88,20 @@ public sealed class GraphQLOperationRecord
             return (null, null);
         }
 
-        var operations = document.Definitions.OfType<GraphQLOperationDefinition>().ToList();
-        var operation = request.OperationName.IsNullOrEmpty()
-            ? (operations.Count == 1 ? operations[0] : null)
-            : operations.FirstOrDefault(x => x.Name?.StringValue == request.OperationName);
+        return (document, SelectOperation(document, request.OperationName));
+    }
 
-        return (document, operation);
+    // the operation GraphQL would run: the named one, or the only one when no name is given
+    private static GraphQLOperationDefinition SelectOperation(GraphQLDocument document, string operationName)
+    {
+        var operations = document.Definitions.OfType<GraphQLOperationDefinition>().ToList();
+
+        if (!operationName.IsNullOrEmpty())
+        {
+            return operations.FirstOrDefault(x => x.Name?.StringValue == operationName);
+        }
+
+        return operations.Count == 1 ? operations[0] : null;
     }
 }
 
@@ -89,6 +111,10 @@ public sealed class GraphQLOperationRecord
 /// </summary>
 public sealed class GraphQLRequestTelemetry
 {
+    private const int ServerErrorStatusCode = 500;
+    private const int ForbiddenStatusCode = 403;
+    private const int UnauthorizedStatusCode = 401;
+
     private static readonly object _itemsKey = new();
 
     private readonly object _lock = new();
@@ -162,14 +188,14 @@ public sealed class GraphQLRequestTelemetry
         // so leave the span status unset (as OTel does for 4xx on server spans) and do not record an exception
         if (allErrors.All(x => x is AuthorizationError))
         {
-            var responseCode = allErrors.All(x => x.Code == Constants.ForbiddenCode) ? 403 : 401;
+            var responseCode = allErrors.All(x => x.Code == Constants.ForbiddenCode) ? ForbiddenStatusCode : UnauthorizedStatusCode;
             activity.SetStatus(ActivityStatusCode.Error);
             activity.SetTag(TelemetryTags.ResponseStatusCodeOverride, responseCode);
 
             return;
         }
 
-        activity.SetTag(TelemetryTags.ResponseStatusCodeOverride, 500);
+        activity.SetTag(TelemetryTags.ResponseStatusCodeOverride, ServerErrorStatusCode);
 
         var serverErrors = allErrors.Where(x => x is not AuthorizationError).ToList();
         activity.SetStatus(ActivityStatusCode.Error, serverErrors[0].Message);
