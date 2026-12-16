@@ -144,6 +144,32 @@ public class GraphQLHttpMiddlewareWithLogsOperationTests
         activity.GetTagItem("graphql.operation.root_fields").Should().Be("change");
     }
 
+    [Fact]
+    public async Task ExecuteRequestAsync_DocumentDeeperThanParserLimit_ReturnsErrorsAndIsEnriched()
+    {
+        using var activity = StartActivity();
+        const int depth = 200;
+        var query = string.Concat(Enumerable.Repeat("{ item ", depth)) + new string('}', depth);
+
+        var result = await new TestMiddleware().ExecuteAsync(query, operationName: null);
+
+        result.Errors.Should().NotBeNullOrEmpty();
+        activity.GetTagItem("graphql.type").Should().Be("GraphQL");
+        activity.DisplayName.Should().Be("POST graphql");
+        activity.Status.Should().Be(ActivityStatusCode.Error);
+    }
+
+    [Fact]
+    public async Task ExecuteRequestAsync_EnrichmentFails_ReturnsTheResult()
+    {
+        using var activity = StartActivity();
+
+        var result = await new FailingEnrichmentMiddleware().ExecuteAsync("query Items { item }", "Items");
+
+        result.Errors.Should().BeNullOrEmpty();
+        result.Executed.Should().BeTrue();
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -280,6 +306,29 @@ public class GraphQLHttpMiddlewareWithLogsOperationTests
             }
 
             return Task.FromResult(result);
+        }
+    }
+
+    private sealed class FailingEnrichmentMiddleware()
+        : GraphQLHttpMiddlewareWithLogs<ISchema>(
+            _ => Task.CompletedTask,
+            new GraphQLSerializer(),
+            new SchemaDocumentExecuter(),
+            Mock.Of<IServiceScopeFactory>(),
+            new GraphQLHttpMiddlewareOptions(),
+            Mock.Of<IHostApplicationLifetime>(x => x.ApplicationStopping == CancellationToken.None),
+            NullLogger<GraphQLHttpMiddlewareWithLogs<ISchema>>.Instance)
+    {
+        protected override void EnrichActivity(Activity activity, HttpContext context, GraphQLRequest request, ExecutionResult result)
+        {
+            throw new InvalidOperationException("Telemetry failed");
+        }
+
+        public Task<ExecutionResult> ExecuteAsync(string query, string operationName)
+        {
+            var request = new GraphQLRequest { Query = query, OperationName = operationName };
+
+            return ExecuteRequestAsync(TestMiddleware.CreateContext(), request, new ServiceCollection().BuildServiceProvider(), new Dictionary<string, object>());
         }
     }
 

@@ -83,7 +83,8 @@ public sealed class GraphQLOperationRecord
         {
             document = GraphQLParser.Parser.Parse(request.Query);
         }
-        catch (GraphQLParser.Exceptions.GraphQLSyntaxErrorException)
+        // syntax errors and documents deeper than the parser limit
+        catch (GraphQLParser.Exceptions.GraphQLParserException)
         {
             return (null, null);
         }

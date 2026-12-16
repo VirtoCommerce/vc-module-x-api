@@ -53,11 +53,24 @@ namespace VirtoCommerce.Xapi.Core.Infrastructure
             finally
             {
                 // enrich the server activity created by AspNetCore OTel instrumentation, also when execution throws
+                TryEnrichActivity(context, request, result);
+            }
+        }
+
+        // telemetry must never change the outcome of the request: a failure here is logged, not thrown
+        private void TryEnrichActivity(HttpContext context, GraphQLRequest request, ExecutionResult result)
+        {
+            try
+            {
                 var activity = context.Features.Get<IHttpActivityFeature>()?.Activity ?? Activity.Current;
                 if (activity != null)
                 {
                     EnrichActivity(activity, context, request, result);
                 }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to enrich the GraphQL request telemetry");
             }
         }
 
