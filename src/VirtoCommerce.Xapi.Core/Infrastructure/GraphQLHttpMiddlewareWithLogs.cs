@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Linq;
 using System.Net.WebSockets;
 using System.Threading.Tasks;
 using GraphQL;
@@ -9,13 +8,10 @@ using GraphQL.Server.Transports.AspNetCore;
 using GraphQL.Transport;
 using GraphQL.Types;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using VirtoCommerce.ApplicationInsights.Core.Telemetry;
-using VirtoCommerce.Platform.Core.Common;
-using VirtoCommerce.Xapi.Core.Helpers;
-using VirtoCommerce.Xapi.Core.Security.Authorization;
 
 namespace VirtoCommerce.Xapi.Core.Infrastructure
 {
@@ -48,54 +44,46 @@ namespace VirtoCommerce.Xapi.Core.Infrastructure
             IServiceProvider serviceProvider,
             IDictionary<string, object> userContext)
         {
-            // skip Playground schema introspection queries
-            if (request?.OperationName == "IntrospectionQuery")
+            ExecutionResult result = null;
+            try
             {
-                return await base.ExecuteRequestAsync(context, request, serviceProvider, userContext);
+                result = await base.ExecuteRequestAsync(context, request, serviceProvider, userContext);
+                return result;
             }
-
-            // enrich the server activity created by AspNetCore OTel instrumentation
-            var activity = Activity.Current;
-            if (activity != null && request?.OperationName.IsNullOrEmpty() == false)
+            finally
             {
-                activity.DisplayName = $"POST graphql/{request.OperationName}";
-                activity.SetTag("http.route", $"graphql/{request.OperationName}");
-                activity.SetTag("graphql.type", "GraphQL");
+                // enrich the server activity created by AspNetCore OTel instrumentation, also when execution throws
+                TryEnrichActivity(context, request, result);
             }
-
-            var result = await base.ExecuteRequestAsync(context, request, serviceProvider, userContext);
-
-            if (!result.Errors.IsNullOrEmpty() && activity != null)
-            {
-                TrackErrors(activity, result.Errors);
-            }
-
-            return result;
         }
 
-        private static void TrackErrors(Activity activity, ExecutionErrors errors)
+        // telemetry must never change the outcome of the request: a failure here is logged, not thrown
+        private void TryEnrichActivity(HttpContext context, GraphQLRequest request, ExecutionResult result)
         {
-            activity.SetTag("graphql.error.codes", string.Join(",", errors.Select(x => x.Code).Where(x => !x.IsNullOrEmpty()).Distinct()));
-
-            // an authorization outcome is not a server fault: the client gets HTTP 200 with the error code,
-            // so leave the span status unset (as OTel does for 4xx on server spans) and do not record an exception
-            if (errors.All(x => x is AuthorizationError))
+            try
             {
-                var responseCode = errors.All(x => x.Code == Constants.ForbiddenCode) ? 403 : 401;
-                activity.SetStatus(ActivityStatusCode.Error);
-                activity.SetTag(TelemetryTags.ResponseStatusCodeOverride, responseCode);
-
-                return;
+                var activity = context.Features.Get<IHttpActivityFeature>()?.Activity ?? Activity.Current;
+                if (activity != null)
+                {
+                    EnrichActivity(activity, context, request, result);
+                }
             }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to enrich the GraphQL request telemetry");
+            }
+        }
 
-            activity.SetTag(TelemetryTags.ResponseStatusCodeOverride, 500);
-
-            Exception exception = errors.Count > 1
-                ? new AggregateException(errors)
-                : errors[0];
-
-            activity.SetStatus(ActivityStatusCode.Error, exception.Message);
-            activity.AddException(exception);
+        /// <summary>
+        /// Describes the operation on the request activity: its name, type and the root fields it selects, taken from
+        /// the parsed document. Runs once per operation; the operations of a batched request are described together.
+        /// Introspection-only operations without errors are left out, and a request made only of them is dropped by
+        /// the telemetry filter as before.
+        /// </summary>
+        protected virtual void EnrichActivity(Activity activity, HttpContext context, GraphQLRequest request, ExecutionResult result)
+        {
+            var record = GraphQLOperationRecord.Create(request, result);
+            GraphQLRequestTelemetry.Get(context).Record(activity, context.Request.Method, record);
         }
 
         public override async Task InvokeAsync(HttpContext context)
