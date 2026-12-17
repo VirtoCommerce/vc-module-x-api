@@ -46,7 +46,6 @@ public abstract class CommandBuilder<TCommand, TResult, TCommandGraphType, TResu
 
         var command = (TCommand)context.GetArgument(type, _argumentName);
 
-        // A variable defaulting to null passes validation of a non-null argument, so null can still arrive here.
         if (command is null)
         {
             throw new ExecutionError($"The '{_argumentName}' argument is required.") { Code = Constants.ValidationErrorCode };
