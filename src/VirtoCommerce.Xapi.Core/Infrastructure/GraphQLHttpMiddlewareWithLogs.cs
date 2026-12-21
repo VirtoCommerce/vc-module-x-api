@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
+using System.Net;
 using System.Net.WebSockets;
 using System.Threading.Tasks;
 using GraphQL;
@@ -12,6 +14,8 @@ using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using VirtoCommerce.Platform.Core.Security.Captcha;
+using VirtoCommerce.Xapi.Core.Infrastructure.Captcha;
 
 namespace VirtoCommerce.Xapi.Core.Infrastructure
 {
@@ -84,6 +88,39 @@ namespace VirtoCommerce.Xapi.Core.Infrastructure
         {
             var record = GraphQLOperationRecord.Create(request, result);
             GraphQLRequestTelemetry.Get(context).Record(activity, context.Request.Method, record);
+        }
+
+        /// <summary>
+        /// A request whose every root field was refused for a captcha answers 403 (503 when the provider is down) with the X-Captcha-Result header,
+        /// so edges and monitoring see it without reading the body. A request where something else ran keeps 200.
+        /// </summary>
+        protected override Task WriteJsonResponseAsync(HttpContext context, ExecutionResult result)
+        {
+            var captchaResult = GetCaptchaRefusal(result);
+            if (captchaResult == null)
+            {
+                return base.WriteJsonResponseAsync(context, result);
+            }
+
+            context.Response.AddCaptchaResultHeader(captchaResult);
+            return WriteJsonResponseAsync(context, (HttpStatusCode)captchaResult.GetHttpStatusCode(), result);
+        }
+
+        private static CaptchaCheckResult GetCaptchaRefusal(ExecutionResult result)
+        {
+            if (result?.Errors == null || result.Errors.Count == 0 || !result.Errors.All(x => x is CaptchaExecutionError))
+            {
+                return null;
+            }
+
+            // Every root field must be empty: one that ran keeps the response a normal 200
+            if (result.Executed && result.Data is IDictionary<string, object> data && data.Values.Any(x => x != null))
+            {
+                return null;
+            }
+
+            var refusals = result.Errors.OfType<CaptchaExecutionError>().Select(x => x.Result).ToList();
+            return refusals.FirstOrDefault(x => x.Status == CaptchaCheckStatus.Unavailable) ?? refusals[0];
         }
 
         public override async Task InvokeAsync(HttpContext context)

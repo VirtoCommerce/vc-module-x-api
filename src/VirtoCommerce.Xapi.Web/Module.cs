@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using GraphQL;
+using GraphQL.Execution;
 using GraphQL.Server.Ui.GraphiQL;
 using GraphQL.Types;
 using GraphQL.Validation.Rules;
@@ -18,6 +19,7 @@ using VirtoCommerce.Platform.Core.Settings;
 using VirtoCommerce.StoreModule.Core.Model;
 using VirtoCommerce.Xapi.Core;
 using VirtoCommerce.Xapi.Core.Extensions;
+using VirtoCommerce.Xapi.Core.Infrastructure.Captcha;
 using VirtoCommerce.Xapi.Core.Infrastructure.Validation;
 using VirtoCommerce.Xapi.Core.Models;
 using VirtoCommerce.Xapi.Core.Subscriptions;
@@ -76,15 +78,18 @@ namespace VirtoCommerce.Xapi.Web
                     {
                         options.EnableMetrics = false;
                     })
-                    .AddErrorInfoProvider((options, serviceProvider) =>
+                    .AddErrorInfoProvider(serviceProvider =>
                     {
-                        options.ExposeExtensions = true;
+                        var options = new ErrorInfoProviderOptions { ExposeExtensions = true };
 
                         var enviroment = serviceProvider.GetService<IWebHostEnvironment>();
                         if (enviroment != null)
                         {
                             options.ExposeExceptionDetails = enviroment.IsDevelopment();
                         }
+
+                        // Adds extensions.captcha to captcha refusals
+                        return new XapiErrorInfoProvider(options);
                     })
                     .AddUserContextBuilder(async context => await context.BuildGraphQLUserContextAsync())
                     .AddDataLoader()

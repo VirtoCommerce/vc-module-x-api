@@ -1,0 +1,97 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using GraphQL;
+using GraphQL.Resolvers;
+using GraphQL.Types;
+using Microsoft.Extensions.DependencyInjection;
+using VirtoCommerce.Platform.Core.Security.Captcha;
+
+namespace VirtoCommerce.Xapi.Core.Infrastructure.Captcha;
+
+public static class CaptchaFieldExtensions
+{
+    public const string StoreScopeType = "Store";
+
+    /// <summary>
+    /// Protects a root field with a captcha, reading the store id and the subject from argument paths such as "command.storeId" and "command.account.email".
+    /// </summary>
+    public static FieldType RequireCaptcha(this FieldType field, string storeIdPath, string subjectPath, string operation = null)
+    {
+        return field.RequireCaptcha(
+            storeIdPath == null ? null : context => context.GetArgumentPathValue(storeIdPath),
+            subjectPath == null ? null : context => context.GetArgumentPathValue(subjectPath),
+            operation);
+    }
+
+    /// <summary>
+    /// The value at a dotted path inside the field arguments: an input object parsed to a dictionary or to a typed command, case-insensitive.
+    /// </summary>
+    public static string GetArgumentPathValue(this IResolveFieldContext context, string path)
+    {
+        if (string.IsNullOrEmpty(path) || context?.Arguments == null)
+        {
+            return null;
+        }
+
+        var parts = path.Split('.');
+        var argument = context.Arguments.FirstOrDefault(x => string.Equals(x.Key, parts[0], StringComparison.OrdinalIgnoreCase));
+        object current = argument.Key == null ? null : argument.Value.Value;
+
+        foreach (var part in parts.Skip(1))
+        {
+            current = current switch
+            {
+                null => null,
+                IDictionary<string, object> dictionary => dictionary.FirstOrDefault(x => string.Equals(x.Key, part, StringComparison.OrdinalIgnoreCase)).Value,
+                _ => current.GetType().GetProperty(part, BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase)?.GetValue(current),
+            };
+        }
+
+        return current?.ToString();
+    }
+
+    /// <summary>
+    /// Protects a root field with a captcha. Before the resolver runs, the platform's <see cref="ICaptchaGuard"/> decides whether a token
+    /// (the X-Captcha-Token header) is needed; without a captcha module the field works as before.
+    /// A refusal is a <see cref="CaptchaExecutionError"/>; when every root field of the request is refused, the response is 403 (or 503 when the provider is down).
+    /// Call it after the resolver is set.
+    /// </summary>
+    /// <param name="field">The field to protect.</param>
+    /// <param name="storeId">Reads the store whose captcha settings apply; null for the global settings.</param>
+    /// <param name="subject">Reads the login or e-mail the operation is about, to count requests per address.</param>
+    /// <param name="operation">The operation name in the captcha settings; the field name by default.</param>
+    public static FieldType RequireCaptcha(this FieldType field, Func<IResolveFieldContext, string> storeId = null, Func<IResolveFieldContext, string> subject = null, string operation = null)
+    {
+        ArgumentNullException.ThrowIfNull(field);
+
+        var resolver = field.Resolver ?? throw new InvalidOperationException($"Set the resolver of the '{field.Name}' field before RequireCaptcha.");
+        var operationName = string.IsNullOrEmpty(operation) ? field.Name : operation;
+
+        field.Resolver = new FuncFieldResolver<object>(async context =>
+        {
+            var guard = context.RequestServices?.GetService<ICaptchaGuard>();
+            if (guard != null)
+            {
+                var scopeId = storeId?.Invoke(context);
+                var result = await guard.CheckAsync(new CaptchaRequest
+                {
+                    Operation = operationName,
+                    ScopeType = string.IsNullOrEmpty(scopeId) ? null : StoreScopeType,
+                    ScopeId = scopeId,
+                    Subject = subject?.Invoke(context),
+                }, context.CancellationToken);
+
+                if (result.IsRejected)
+                {
+                    throw new CaptchaExecutionError(result);
+                }
+            }
+
+            return await resolver.ResolveAsync(context);
+        });
+
+        return field;
+    }
+}
