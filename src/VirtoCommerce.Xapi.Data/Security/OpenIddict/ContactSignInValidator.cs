@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using Microsoft.AspNetCore.Identity;
 using VirtoCommerce.CustomerModule.Core.Model;
 using VirtoCommerce.CustomerModule.Core.Services;
 using VirtoCommerce.Platform.Core.Common;
@@ -36,6 +37,12 @@ namespace VirtoCommerce.Xapi.Data.Security.OpenIddict
 
             // Skip all checks if user is admin
             if (context.User.IsAdministrator)
+            {
+                return [];
+            }
+
+            // Skip all checks if the sign-in is not a store sign-in
+            if (!ShouldCheckStore(context))
             {
                 return [];
             }
@@ -81,6 +88,15 @@ namespace VirtoCommerce.Xapi.Data.Security.OpenIddict
             return [];
         }
 
+        // A cookie sign-in that names no store, such as a vc-shell application verifying the sign-in code, is not a
+        // store sign-in: /api/platform/security/login issues the same cookie to the same contact without running any
+        // validator. Override to check the store on such sign-ins as well.
+        protected virtual bool ShouldCheckStore(TokenRequestContext context)
+        {
+            return context.AuthenticationScheme != IdentityConstants.ApplicationScheme ||
+                !string.IsNullOrEmpty(GetStoreId(context));
+        }
+
         private async Task<Contact> GetContactAsync(ApplicationUser user)
         {
             return await _memberService.GetByIdAsync(user.MemberId) as Contact;
@@ -88,11 +104,16 @@ namespace VirtoCommerce.Xapi.Data.Security.OpenIddict
 
         private Task<Store> GetStore(TokenRequestContext context)
         {
-            var storeId = context.Request.GetParameter(ModuleConstants.Parameters.StoreId)?.ToString();
+            var storeId = GetStoreId(context);
 
             return string.IsNullOrEmpty(storeId)
                 ? Task.FromResult<Store>(null)
                 : _storeService.GetNoCloneAsync(storeId);
+        }
+
+        private static string GetStoreId(TokenRequestContext context)
+        {
+            return context.Request.GetParameter(ModuleConstants.Parameters.StoreId)?.ToString();
         }
 
         private static TokenResponse GetError(bool detailedErrors, TokenResponse response)
