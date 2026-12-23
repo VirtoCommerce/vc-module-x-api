@@ -15,6 +15,8 @@ namespace VirtoCommerce.Xapi.Data.Services
     {
         private const string CheckUserStateCacheKeyPrefix = "UserManagerCore.CheckUserState";
 
+        private static readonly DateTimeOffset _permanentLockoutMinEnd = DateTimeOffset.MaxValue.AddDays(-1);
+
         private readonly Func<UserManager<ApplicationUser>> _userManagerFactory;
         private readonly IRequestScopedCacheAccessor _requestScopedCacheAccessor;
 
@@ -37,9 +39,7 @@ namespace VirtoCommerce.Xapi.Data.Services
         {
             using var userManager = _userManagerFactory();
 
-            var result = await userManager.IsLockedOutAsync(user);
-
-            return result;
+            return await IsLockedPermanentlyAsync(userManager, user);
         }
 
         public Task CheckCurrentUserState(IResolveFieldContext context, bool allowAnonymous)
@@ -53,7 +53,7 @@ namespace VirtoCommerce.Xapi.Data.Services
         }
 
         /// <summary>
-        /// Throws when the account behind the current token is unusable: missing, password expired, or locked out.
+        /// Throws when the account behind the current token is unusable: missing, password expired, or permanently locked.
         /// </summary>
         /// <remarks>
         /// An override must decide from these parameters alone. The caller memoizes the outcome under a key built
@@ -84,10 +84,15 @@ namespace VirtoCommerce.Xapi.Data.Services
                 throw AuthorizationError.PasswordExpired();
             }
 
-            if (await userManager.IsLockedOutAsync(user))
+            if (await IsLockedPermanentlyAsync(userManager, user))
             {
                 throw AuthorizationError.UserLocked();
             }
+        }
+
+        private static async Task<bool> IsLockedPermanentlyAsync(UserManager<ApplicationUser> userManager, ApplicationUser user)
+        {
+            return await userManager.IsLockedOutAsync(user) && user.LockoutEnd >= _permanentLockoutMinEnd;
         }
 
         // Callers run this once per GraphQL root field, so a document selecting several fields repeats the same

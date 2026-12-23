@@ -228,6 +228,108 @@ namespace VirtoCommerce.Xapi.Tests.Services
             userManagerCalls.Should().Be(1);
         }
 
+        [Fact]
+        public async Task CheckUserState_UserLockedTemporarily_DoesNotThrow()
+        {
+            // Arrange
+            var user = CreateUser(DateTimeOffset.UtcNow.AddMinutes(15));
+            var sut = CreateSut(user);
+
+            // Act
+            var act = () => sut.CheckUserStateAsync(user.Id);
+
+            // Assert
+            await act.Should().NotThrowAsync();
+        }
+
+        [Theory]
+        [MemberData(nameof(PermanentLockoutEndDates))]
+        public async Task CheckUserState_UserLockedPermanently_ThrowsUserLockedError(DateTimeOffset lockoutEnd)
+        {
+            // Arrange
+            var user = CreateUser(lockoutEnd);
+            var sut = CreateSut(user);
+
+            // Act
+            var act = () => sut.CheckUserStateAsync(user.Id);
+
+            // Assert
+            var error = await Assert.ThrowsAsync<AuthorizationError>(act);
+            error.Code.Should().Be(AuthorizationError.UserLocked().Code);
+        }
+
+        [Fact]
+        public async Task IsLockedOut_UserLockedTemporarily_ReturnsFalse()
+        {
+            // Arrange
+            var user = CreateUser(DateTimeOffset.UtcNow.AddMinutes(15));
+            var sut = CreateSut(user);
+
+            // Act
+            var result = await sut.IsLockedOutAsync(user);
+
+            // Assert
+            result.Should().BeFalse();
+        }
+
+        [Theory]
+        [MemberData(nameof(PermanentLockoutEndDates))]
+        public async Task IsLockedOut_UserLockedPermanently_ReturnsTrue(DateTimeOffset lockoutEnd)
+        {
+            // Arrange
+            var user = CreateUser(lockoutEnd);
+            var sut = CreateSut(user);
+
+            // Act
+            var result = await sut.IsLockedOutAsync(user);
+
+            // Assert
+            result.Should().BeTrue();
+        }
+
+        [Fact]
+        public async Task IsLockedOut_LockoutDisabledForUser_ReturnsFalse()
+        {
+            // Arrange
+            var user = CreateUser(DateTimeOffset.MaxValue, lockoutEnabled: false);
+            var sut = CreateSut(user);
+
+            // Act
+            var result = await sut.IsLockedOutAsync(user);
+
+            // Assert
+            result.Should().BeFalse();
+        }
+
+        public static TheoryData<DateTimeOffset> PermanentLockoutEndDates => new()
+        {
+            DateTimeOffset.MaxValue,
+            DateTimeOffset.MaxValue.AddHours(-14),
+        };
+
+        private static ExposedUserManagerCore CreateSut(ApplicationUser user)
+        {
+            var accessor = new Mock<IRequestScopedCacheAccessor>();
+            accessor.SetupGet(x => x.Cache).Returns(new RequestScopedCache());
+
+            return new ExposedUserManagerCore(() => CreateUserManager(user), accessor.Object);
+        }
+
+        private static ApplicationUser CreateUser(DateTimeOffset lockoutEnd, bool lockoutEnabled = true)
+        {
+            return new ApplicationUser { Id = UserId, LockoutEnabled = lockoutEnabled, LockoutEnd = lockoutEnd };
+        }
+
+        private static UserManager<ApplicationUser> CreateUserManager(ApplicationUser user)
+        {
+            var store = new Mock<IUserLockoutStore<ApplicationUser>>();
+            store.Setup(x => x.FindByIdAsync(user.Id, It.IsAny<CancellationToken>())).ReturnsAsync(user);
+            store.Setup(x => x.GetLockoutEnabledAsync(user, It.IsAny<CancellationToken>())).ReturnsAsync(user.LockoutEnabled);
+            store.Setup(x => x.GetLockoutEndDateAsync(user, It.IsAny<CancellationToken>())).ReturnsAsync(user.LockoutEnd);
+
+            return CreateUserManager(store.Object);
+        }
+
         // A UserManager over a store that finds nobody: with allowAnonymous the check passes without touching
         // anything else, so the test measures how often one is built rather than what it decides.
         private static UserManager<ApplicationUser> CreateUserManager()
@@ -235,10 +337,15 @@ namespace VirtoCommerce.Xapi.Tests.Services
             var store = new Mock<IUserStore<ApplicationUser>>();
             store.Setup(x => x.FindByIdAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync((ApplicationUser)null);
 
+            return CreateUserManager(store.Object);
+        }
+
+        private static UserManager<ApplicationUser> CreateUserManager(IUserStore<ApplicationUser> store)
+        {
             var options = new Mock<IOptions<IdentityOptions>>();
             options.Setup(x => x.Value).Returns(new IdentityOptions());
 
-            return new UserManager<ApplicationUser>(store.Object, options.Object, null, null, null, null, null, null, null);
+            return new UserManager<ApplicationUser>(store, options.Object, null, null, null, null, null, null, null);
         }
 
         private static TestableUserManagerCore CreateSut()
@@ -249,6 +356,13 @@ namespace VirtoCommerce.Xapi.Tests.Services
             accessor.SetupGet(x => x.Cache).Returns(new RequestScopedCache());
 
             return new TestableUserManagerCore(accessor.Object);
+        }
+
+        private sealed class ExposedUserManagerCore(Func<UserManager<ApplicationUser>> userManagerFactory, IRequestScopedCacheAccessor accessor)
+            : UserManagerCore(userManagerFactory, accessor)
+        {
+            public Task CheckUserStateAsync(string userId) =>
+                CheckUserState(userId, allowAnonymous: false, isExternalSignIn: false, isImpersonated: false);
         }
 
         private sealed class TestableUserManagerCore : UserManagerCore
