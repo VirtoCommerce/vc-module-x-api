@@ -44,17 +44,22 @@ Other modules that add additional Xapi Scenarios:
 * VirtoCommerce.FileExperienceApi
 * VirtoCommerce.WhiteLabeling
 
-## Playground
-The playground (GraphiQL, `/ui/graphiql`) is configured in the `VirtoCommerce:GraphQLPlayground` section:
+## Playground and schema introspection
+The playground (GraphiQL, `/ui/graphiql`) and schema introspection are configured in the `VirtoCommerce:GraphQLPlayground` section:
 
 | Key | Default | Description |
 |---|---|---|
-| `Enable` | `true` in the platform's `appsettings.json` | `false` switches off the playground and schema introspection for everybody. |
-| `RequireAuthorization` | `false` | `true` leaves the playground page to administrators and users with the `platform:developer-tools:access` permission. An anonymous browser is redirected to sign in, a signed-in user without access gets 403. Customers are refused unless API access for customers is allowed. |
+| `Enable` | `true` in the platform's `appsettings.json` | `false` switches off the playground and introspection for everybody. |
+| `RequireAuthorization` | `false` | `true` leaves them to administrators and users with the `platform:developer-tools:access` permission. Customers are refused unless API access for customers is allowed. |
 
-`RequireAuthorization` protects the page only. `/graphql` still answers introspection queries (`__schema`, `__type`) of anonymous clients, so tools such as the code generator of the Virto Commerce Frontend keep working. To hide the schema, set `Enable` to `false`.
+With `RequireAuthorization` on:
+* `/ui/graphiql` redirects an anonymous browser to sign in and answers 403 to a signed-in user without access.
+* A request with `__schema` or `__type` is rejected with the `NO_INTROSPECTION` error code. `__typename` and all other queries and mutations work as before.
+* Validation errors do not suggest existing type, field and argument names, for any user.
+* A user signed in to the back office can load the schema in the playground. Operations still ignore the authentication types listed in `VirtoCommerce:GraphQL:ForbiddenAuthenticationTypes`, so to run them as a user, add a bearer token in the headers editor.
+* Tools that read the schema, such as the GraphQL code generator of the Virto Commerce Frontend, have to send credentials of an account with access.
 
-The options are read at startup. REST API documentation has its own option, `VirtoCommerce:Swagger:RequireAuthorization`.
+The option is read at startup. REST API documentation has its own option, `VirtoCommerce:Swagger:RequireAuthorization`.
 
 ## Request Telemetry
 Each GraphQL request is recorded on the ASP.NET Core server activity, which any configured OpenTelemetry exporter (Application Insights, OTLP) picks up:

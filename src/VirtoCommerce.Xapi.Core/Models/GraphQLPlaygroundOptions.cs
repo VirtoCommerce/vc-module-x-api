@@ -9,7 +9,7 @@ namespace VirtoCommerce.Xapi.Core.Models
 
         /// <summary>
         /// Require the default authorization policy and the platform:developer-tools:access permission
-        /// for the playground page (disabled by default). Schema introspection stays available to everybody.
+        /// for the playground and schema introspection (disabled by default).
         /// </summary>
         public bool RequireAuthorization { get; set; }
     }
