@@ -38,6 +38,7 @@ namespace VirtoCommerce.Xapi.Tests.Infrastructure;
 public sealed class PlaygroundAuthorizationTests : IAsyncLifetime
 {
     private const string PlaygroundPath = "/ui/graphiql";
+    private const string SignInPath = "/sign-in";
     private const string PlaygroundContent = "playground-test-page";
     private const string CookieAuthenticationType = "Identity.Application";
     private const string BearerAuthenticationType = "Bearer";
@@ -69,8 +70,22 @@ public sealed class PlaygroundAuthorizationTests : IAsyncLifetime
         using var response = await SendAsync(new HttpRequestMessage(HttpMethod.Get, path));
 
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        response.Headers.Location.Should().BeNull();
         response.Headers.CacheControl.NoStore.Should().BeTrue();
         (await response.Content.ReadAsStringAsync()).Should().NotContain(PlaygroundContent);
+    }
+
+    [Fact]
+    public async Task Playground_AnonymousPageLoad_IsRedirectedToSignIn()
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, PlaygroundPath);
+        request.Headers.Add("Accept", "text/html,application/xhtml+xml");
+
+        using var response = await SendAsync(request);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        response.Headers.Location.Should().Be(SignInPath);
+        response.Headers.CacheControl.NoStore.Should().BeTrue();
     }
 
     [Theory]
@@ -243,6 +258,14 @@ public sealed class PlaygroundAuthorizationTests : IAsyncLifetime
     {
         public const string PermissionClaim = "test-permission";
         public const string CustomerClaim = "test-customer";
+
+        // Like the cookie handler of the platform
+        protected override Task HandleChallengeAsync(AuthenticationProperties properties)
+        {
+            Response.Redirect(SignInPath);
+
+            return Task.CompletedTask;
+        }
 
         protected override Task<AuthenticateResult> HandleAuthenticateAsync()
         {

@@ -1,6 +1,8 @@
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Net.Http.Headers;
+using VirtoCommerce.Platform.Core.Common;
 
 namespace VirtoCommerce.Xapi.Core.Infrastructure;
 
@@ -31,6 +33,13 @@ public class PlaygroundAuthorizationMiddleware(RequestDelegate next, PathString 
         else
         {
             await context.ChallengeAsync();
+
+            // Like Swagger UI of the platform: only a page load is redirected to sign in, any other client gets 401
+            if (context.Response.StatusCode == StatusCodes.Status302Found && !context.Request.Headers.Accept.ToString().ContainsIgnoreCase("text/html"))
+            {
+                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                context.Response.Headers.Remove(HeaderNames.Location);
+            }
         }
     }
 }

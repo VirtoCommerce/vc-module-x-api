@@ -53,7 +53,7 @@ The playground (GraphiQL, `/ui/graphiql`) and schema introspection are configure
 | `RequireAuthorization` | `false` | `true` leaves them to administrators and users with the `platform:developer-tools:access` permission. Customers are refused unless API access for customers is allowed. |
 
 With `RequireAuthorization` on:
-* `/ui/graphiql` redirects an anonymous browser to sign in and answers 403 to a signed-in user without access.
+* `/ui/graphiql` redirects an anonymous browser to sign in, answers 401 to any other client without credentials and 403 to a signed-in user without access.
 * A request with `__schema` or `__type` is rejected with the `NO_INTROSPECTION` error code. `__typename` and all other queries and mutations work as before.
 * Validation errors do not suggest existing type, field and argument names, for any user.
 * A user signed in to the back office can load the schema in the playground. Operations still ignore the authentication types listed in `VirtoCommerce:GraphQL:ForbiddenAuthenticationTypes`, so to run them as a user, add a bearer token in the headers editor.
