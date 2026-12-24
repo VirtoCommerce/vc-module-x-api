@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <module>
   <id>VirtoCommerce.Xapi</id>
-  <version>3.1039.0</version>
+  <version>3.1040.0</version>
   <version-tag></version-tag>
 
-  <platformVersion>3.1119.0</platformVersion>
+  <platformVersion>3.1126.0</platformVersion>
   <dependencies>
     <dependency id="VirtoCommerce.ApplicationInsights" version="3.1008.0" optional="true" />
     <dependency id="VirtoCommerce.Customer" version="3.1028.0" />

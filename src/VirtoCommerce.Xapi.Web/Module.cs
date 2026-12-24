@@ -45,6 +45,14 @@ namespace VirtoCommerce.Xapi.Web
             }
         }
 
+        private bool IsPlaygroundAuthorizationRequired
+        {
+            get
+            {
+                return Configuration.GetValue<bool>($"{ConfigKeys.GraphQlPlayground}:{nameof(GraphQLPlaygroundOptions.RequireAuthorization)}");
+            }
+        }
+
         private bool IsComplexityValidationEnabled
         {
             get
@@ -95,10 +103,12 @@ namespace VirtoCommerce.Xapi.Web
                     .AddDataLoader()
                     .AddValidationRule<ContentTypeValidationRule>()
                     .AddValidationRule<ResultWindowValidationRule>(true)
+                    .AddIntrospectionAuthorization(Configuration)
                     .AddWebSocketAuthentication<SubscriptionsUserContextResolver>();
 
-                if (!IsSchemaIntrospectionEnabled)
+                if (!IsSchemaIntrospectionEnabled || IsPlaygroundAuthorizationRequired)
                 {
+                    // These rules do not suggest existing names in the errors
                     builder.ReplaceValidationRule<KnownTypeNames, CustomKnownTypeNames>();
                     builder.ReplaceValidationRule<FieldsOnCorrectType, CustomFieldsOnCorrectType>();
                     builder.ReplaceValidationRule<KnownArgumentNames, CustomKnownArgumentNames>();
