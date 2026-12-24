@@ -43,6 +43,14 @@ namespace VirtoCommerce.Xapi.Web
             }
         }
 
+        private bool IsPlaygroundAuthorizationRequired
+        {
+            get
+            {
+                return Configuration.GetValue<bool>($"{ConfigKeys.GraphQlPlayground}:{nameof(GraphQLPlaygroundOptions.RequireAuthorization)}");
+            }
+        }
+
         private bool IsComplexityValidationEnabled
         {
             get
@@ -92,8 +100,15 @@ namespace VirtoCommerce.Xapi.Web
                     .AddValidationRule<ResultWindowValidationRule>(true)
                     .AddWebSocketAuthentication<SubscriptionsUserContextResolver>();
 
-                if (!IsSchemaIntrospectionEnabled)
+                if (IsSchemaIntrospectionEnabled && IsPlaygroundAuthorizationRequired)
                 {
+                    // Also for cached documents: another user's request could have put the document into the cache
+                    builder.AddValidationRule<IntrospectionAuthorizationRule>(true);
+                }
+
+                if (!IsSchemaIntrospectionEnabled || IsPlaygroundAuthorizationRequired)
+                {
+                    // These rules do not suggest existing names in the errors
                     builder.ReplaceValidationRule<KnownTypeNames, CustomKnownTypeNames>();
                     builder.ReplaceValidationRule<FieldsOnCorrectType, CustomFieldsOnCorrectType>();
                     builder.ReplaceValidationRule<KnownArgumentNames, CustomKnownArgumentNames>();
