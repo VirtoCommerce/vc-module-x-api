@@ -4,6 +4,7 @@ using GraphQL.Server.Transports.AspNetCore.WebSockets;
 using GraphQL.Server.Ui.GraphiQL;
 using GraphQL.Types;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using VirtoCommerce.Xapi.Core.Infrastructure;
@@ -52,6 +53,12 @@ public static class ApplicationBuilderExtensions
 
             options.GraphQLEndPoint = graphQlPath;
             options.SubscriptionsEndPoint = graphQlPath;
+
+            var playgroundOptions = builder.ApplicationServices.GetService<IOptions<GraphQLPlaygroundOptions>>();
+            if (playgroundOptions?.Value.RequireAuthorization == true)
+            {
+                builder.UseMiddleware<PlaygroundAuthorizationMiddleware>(new PathString(graphiqlPath));
+            }
 
             builder.UseGraphQLGraphiQL(path: graphiqlPath, options);
         }
