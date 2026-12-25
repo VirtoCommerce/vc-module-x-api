@@ -28,7 +28,7 @@
     <PackageReference Include="System.Reactive" Version="6.1.0" />
     <PackageReference Include="VirtoCommerce.ApplicationInsights.Core" Version="3.1008.0" />
     <PackageReference Include="VirtoCommerce.CustomerModule.Core" Version="3.1028.0" />
-    <PackageReference Include="VirtoCommerce.Platform.Core" Version="3.1126.0" />
+    <PackageReference Include="VirtoCommerce.Platform.Core" Version="3.1125.0-alpha.13528-vcst-7370" />
     <PackageReference Include="VirtoCommerce.SearchModule.Core" Version="3.1010.0" />
     <PackageReference Include="VirtoCommerce.Seo.Core" Version="3.1005.0" />
     <PackageReference Include="VirtoCommerce.StoreModule.Core" Version="3.1009.0" />
