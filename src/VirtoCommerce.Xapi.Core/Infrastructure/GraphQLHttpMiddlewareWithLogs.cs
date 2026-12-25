@@ -6,6 +6,7 @@ using System.Net;
 using System.Net.WebSockets;
 using System.Threading.Tasks;
 using GraphQL;
+using GraphQL.Execution;
 using GraphQL.Server.Transports.AspNetCore;
 using GraphQL.Transport;
 using GraphQL.Types;
@@ -113,8 +114,10 @@ namespace VirtoCommerce.Xapi.Core.Infrastructure
                 return null;
             }
 
-            // Every root field must be empty: one that ran keeps the response a normal 200
-            if (result.Executed && result.Data is IDictionary<string, object> data && data.Values.Any(x => x != null))
+            // Every root field must be refused: one that ran, even with a null result, keeps the response a normal 200
+            var refusedFields = result.Errors.Select(x => x.Path?.FirstOrDefault() as string).ToHashSet();
+            if (result.Data is ObjectExecutionNode { SubFields: { } fields } &&
+                fields.Any(x => !x.Field.Name.Value.Span.StartsWith("__") && !refusedFields.Contains(x.Name)))
             {
                 return null;
             }
