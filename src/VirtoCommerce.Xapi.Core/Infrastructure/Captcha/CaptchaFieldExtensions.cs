@@ -26,33 +26,6 @@ public static class CaptchaFieldExtensions
     }
 
     /// <summary>
-    /// The value at a dotted path inside the field arguments: an input object parsed to a dictionary or to a typed command, case-insensitive.
-    /// </summary>
-    public static string GetArgumentPathValue(this IResolveFieldContext context, string path)
-    {
-        if (string.IsNullOrEmpty(path) || context?.Arguments == null)
-        {
-            return null;
-        }
-
-        var parts = path.Split('.');
-        var argument = context.Arguments.FirstOrDefault(x => string.Equals(x.Key, parts[0], StringComparison.OrdinalIgnoreCase));
-        object current = argument.Key == null ? null : argument.Value.Value;
-
-        foreach (var part in parts.Skip(1))
-        {
-            current = current switch
-            {
-                null => null,
-                IDictionary<string, object> dictionary => dictionary.FirstOrDefault(x => string.Equals(x.Key, part, StringComparison.OrdinalIgnoreCase)).Value,
-                _ => current.GetType().GetProperty(part, BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase)?.GetValue(current),
-            };
-        }
-
-        return current?.ToString();
-    }
-
-    /// <summary>
     /// Protects a root field with a captcha. Before the resolver runs, the platform's <see cref="ICaptchaGuard"/> decides whether a token
     /// (the X-Captcha-Token header) is needed; without a captcha module the field works as before.
     /// A refusal is a <see cref="CaptchaExecutionError"/>; when every root field of the request is refused, the response is 403 (or 503 when the provider is down).
@@ -93,5 +66,37 @@ public static class CaptchaFieldExtensions
         });
 
         return field;
+    }
+
+    /// <summary>
+    /// The value at a dotted path inside the field arguments: an input object parsed to a dictionary or to a typed command, case-insensitive.
+    /// </summary>
+    public static string GetArgumentPathValue(this IResolveFieldContext context, string path)
+    {
+        if (string.IsNullOrEmpty(path) || context?.Arguments == null)
+        {
+            return null;
+        }
+
+        var parts = path.Split('.');
+        var argument = context.Arguments.FirstOrDefault(x => string.Equals(x.Key, parts[0], StringComparison.OrdinalIgnoreCase));
+        object current = argument.Key == null ? null : argument.Value.Value;
+
+        foreach (var part in parts.Skip(1))
+        {
+            current = GetMemberValue(current, part);
+        }
+
+        return current?.ToString();
+    }
+
+    private static object GetMemberValue(object source, string name)
+    {
+        return source switch
+        {
+            null => null,
+            IDictionary<string, object> dictionary => dictionary.FirstOrDefault(x => string.Equals(x.Key, name, StringComparison.OrdinalIgnoreCase)).Value,
+            _ => source.GetType().GetProperty(name, BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase)?.GetValue(source),
+        };
     }
 }
