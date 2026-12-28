@@ -15,8 +15,6 @@ namespace VirtoCommerce.Xapi.Data.Services
     {
         private const string CheckUserStateCacheKeyPrefix = "UserManagerCore.CheckUserState";
 
-        private static readonly DateTimeOffset _permanentLockoutMinEnd = DateTimeOffset.MaxValue.AddDays(-1);
-
         private readonly Func<UserManager<ApplicationUser>> _userManagerFactory;
         private readonly IRequestScopedCacheAccessor _requestScopedCacheAccessor;
 
@@ -92,7 +90,7 @@ namespace VirtoCommerce.Xapi.Data.Services
 
         private static async Task<bool> IsLockedPermanentlyAsync(UserManager<ApplicationUser> userManager, ApplicationUser user)
         {
-            return await userManager.IsLockedOutAsync(user) && user.LockoutEnd >= _permanentLockoutMinEnd;
+            return await userManager.IsLockedOutAsync(user) && user.LockoutEnd == DateTimeOffset.MaxValue;
         }
 
         // Callers run this once per GraphQL root field, so a document selecting several fields repeats the same

@@ -242,12 +242,11 @@ namespace VirtoCommerce.Xapi.Tests.Services
             await act.Should().NotThrowAsync();
         }
 
-        [Theory]
-        [MemberData(nameof(PermanentLockoutEndDates))]
-        public async Task CheckUserState_UserLockedPermanently_ThrowsUserLockedError(DateTimeOffset lockoutEnd)
+        [Fact]
+        public async Task CheckUserState_UserLockedPermanently_ThrowsUserLockedError()
         {
             // Arrange
-            var user = CreateUser(lockoutEnd);
+            var user = CreateUser(DateTimeOffset.MaxValue);
             var sut = CreateSut(user);
 
             // Act
@@ -272,12 +271,11 @@ namespace VirtoCommerce.Xapi.Tests.Services
             result.Should().BeFalse();
         }
 
-        [Theory]
-        [MemberData(nameof(PermanentLockoutEndDates))]
-        public async Task IsLockedOut_UserLockedPermanently_ReturnsTrue(DateTimeOffset lockoutEnd)
+        [Fact]
+        public async Task IsLockedOut_UserLockedPermanently_ReturnsTrue()
         {
             // Arrange
-            var user = CreateUser(lockoutEnd);
+            var user = CreateUser(DateTimeOffset.MaxValue);
             var sut = CreateSut(user);
 
             // Act
@@ -300,12 +298,6 @@ namespace VirtoCommerce.Xapi.Tests.Services
             // Assert
             result.Should().BeFalse();
         }
-
-        public static TheoryData<DateTimeOffset> PermanentLockoutEndDates => new()
-        {
-            DateTimeOffset.MaxValue,
-            DateTimeOffset.MaxValue.AddHours(-14),
-        };
 
         private static ExposedUserManagerCore CreateSut(ApplicationUser user)
         {
