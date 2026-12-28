@@ -5,8 +5,10 @@ using System.Reflection;
 using GraphQL;
 using GraphQL.DI;
 using GraphQL.Validation;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using VirtoCommerce.Xapi.Core.Infrastructure;
+using VirtoCommerce.Xapi.Core.Infrastructure.Validation;
 using VirtoCommerce.Xapi.Core.Models;
 using ServiceLifetime = GraphQL.DI.ServiceLifetime;
 
@@ -26,6 +28,22 @@ namespace VirtoCommerce.Xapi.Core.Extensions
             {
                 coreRules.Remove(oldRule);
                 builder.AddValidationRule<TNewRule>();
+            }
+
+            return builder;
+        }
+
+        /// <summary>
+        /// Rejects schema introspection of users without access to Developer Tools
+        /// when VirtoCommerce:GraphQLPlayground:RequireAuthorization is on.
+        /// </summary>
+        public static IGraphQLBuilder AddIntrospectionAuthorization(this IGraphQLBuilder builder, IConfiguration configuration)
+        {
+            // Whatever the Enable key says: introspection is allowed when the key is missing
+            if (configuration.GetValue<bool>($"{ModuleConstants.ConfigKeys.GraphQlPlayground}:{nameof(GraphQLPlaygroundOptions.RequireAuthorization)}"))
+            {
+                // Also for cached documents: another user's request could have put the document into the cache
+                builder.AddValidationRule<IntrospectionAuthorizationRule>(true);
             }
 
             return builder;

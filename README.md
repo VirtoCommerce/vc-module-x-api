@@ -44,6 +44,25 @@ Other modules that add additional Xapi Scenarios:
 * VirtoCommerce.FileExperienceApi
 * VirtoCommerce.WhiteLabeling
 
+## Playground and schema introspection
+The playground (GraphiQL, `/ui/graphiql`) and schema introspection are configured in the `VirtoCommerce:GraphQLPlayground` section:
+
+| Key | Default | Description |
+|---|---|---|
+| `Enable` | `true` in the platform's `appsettings.json`; `false` in `appsettings.Production.json` since platform 3.1108.0 | `false` switches off the playground and introspection for everybody, administrators included. |
+| `RequireAuthorization` | `false` | `true` leaves them to administrators and users with the `platform:developer-tools:access` permission. Customers are refused unless API access for customers is allowed. |
+
+`RequireAuthorization` does not switch the playground on: `Enable` has to be `true` too. In Production, where it is `false` by default, set both.
+
+With `RequireAuthorization` on:
+* `/ui/graphiql` redirects an anonymous browser to sign in, answers 401 to any other client without credentials and 403 to a signed-in user without access. Before platform 3.1115.0 such a user is redirected to the access-denied path instead of 403; access is refused either way.
+* A request with `__schema` or `__type` is rejected with the `NO_INTROSPECTION` error code. `__typename` and all other queries and mutations work as before.
+* Validation errors do not suggest existing type, field and argument names, for any user.
+* A user signed in to the back office can load the schema in the playground. Operations still ignore the authentication types listed in `VirtoCommerce:GraphQL:ForbiddenAuthenticationTypes`, so to run them as a user, add a bearer token in the headers editor.
+* Tools that read the schema, such as the GraphQL code generator of the Virto Commerce Frontend, have to send credentials of an account with access.
+
+The option is read at startup. REST API documentation has its own option, `VirtoCommerce:Swagger:RequireAuthorization`.
+
 ## Request Telemetry
 Each GraphQL request is recorded on the ASP.NET Core server activity, which any configured OpenTelemetry exporter (Application Insights, OTLP) picks up:
 * Display name and `http.route`: `{method} graphql/{operation name}`, or `{method} graphql` when the operation has no name or cannot be determined (an unknown operation name, a document that does not parse).

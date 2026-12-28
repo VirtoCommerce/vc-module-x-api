@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using VirtoCommerce.Xapi.Core.Infrastructure;
 using VirtoCommerce.Xapi.Core.Models;
 
 namespace VirtoCommerce.Xapi.Data.Security;
@@ -34,6 +35,7 @@ public class AuthenticationFilterMiddleware : IMiddleware
             identities.Add(new ClaimsIdentity());
         }
 
+        context.Features.Set(new OriginalUserFeature(context.User));
         context.User = new ClaimsPrincipal(identities);
 
         return next.Invoke(context);
