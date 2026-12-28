@@ -86,19 +86,18 @@ namespace VirtoCommerce.Xapi.Web
                     {
                         options.EnableMetrics = false;
                     })
-                    .AddErrorInfoProvider(serviceProvider =>
+                    .AddErrorInfoProvider((options, serviceProvider) =>
                     {
-                        var options = new ErrorInfoProviderOptions { ExposeExtensions = true };
+                        options.ExposeExtensions = true;
 
                         var enviroment = serviceProvider.GetService<IWebHostEnvironment>();
                         if (enviroment != null)
                         {
                             options.ExposeExceptionDetails = enviroment.IsDevelopment();
                         }
-
-                        // Adds extensions.captcha to captcha refusals
-                        return new XapiErrorInfoProvider(options);
                     })
+                    // Adds extensions.captcha to captcha refusals; takes the options configured above and by other modules
+                    .AddErrorInfoProvider<XapiErrorInfoProvider>()
                     .AddUserContextBuilder(async context => await context.BuildGraphQLUserContextAsync())
                     .AddDataLoader()
                     .AddValidationRule<ContentTypeValidationRule>()

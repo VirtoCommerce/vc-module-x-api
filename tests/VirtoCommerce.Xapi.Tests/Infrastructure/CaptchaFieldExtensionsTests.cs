@@ -54,6 +54,34 @@ namespace VirtoCommerce.Xapi.Tests.Infrastructure
         }
 
         [Fact]
+        public async Task RequireCaptcha_KeepsTheStoreScope_WhenTheRequestLeavesTheStoreOut()
+        {
+            var field = CreateField(() => { }).RequireCaptcha(storeIdPath: "command.storeId", subjectPath: null);
+            var guard = new Mock<ICaptchaGuard>();
+            guard.Setup(x => x.CheckAsync(It.IsAny<CaptchaRequest>(), It.IsAny<CancellationToken>())).ReturnsAsync(CaptchaCheckResult.NotRequired);
+
+            await field.Resolver.ResolveAsync(CreateContext(guard.Object));
+
+            guard.Verify(x => x.CheckAsync(It.Is<CaptchaRequest>(r => r.ScopeType == "Store" && r.ScopeId == null), It.IsAny<CancellationToken>()));
+        }
+
+        [Fact]
+        public void ErrorInfoProvider_UsesTheOptionsConfiguredByOtherModules()
+        {
+            var services = new ServiceCollection();
+            services.AddGraphQL(builder => builder
+                .AddErrorInfoProvider((options, _) => options.ExposeExtensions = true)
+                .AddErrorInfoProvider<XapiErrorInfoProvider>());
+            services.Configure<ErrorInfoProviderOptions>(options => options.ExposeCode = false);
+
+            var provider = services.BuildServiceProvider().GetRequiredService<IErrorInfoProvider>();
+            var info = provider.GetInfo(new CaptchaExecutionError(new CaptchaCheckResult { Status = CaptchaCheckStatus.Required }));
+
+            provider.Should().BeOfType<XapiErrorInfoProvider>();
+            info.Extensions.Should().ContainKey("captcha").And.NotContainKey("code");
+        }
+
+        [Fact]
         public async Task RequireCaptcha_WorksWithoutAGuard()
         {
             var field = CreateField(() => { }).RequireCaptcha();

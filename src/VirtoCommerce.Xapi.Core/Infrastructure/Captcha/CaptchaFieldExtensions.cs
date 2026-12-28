@@ -32,7 +32,7 @@ public static class CaptchaFieldExtensions
     /// Call it after the resolver is set.
     /// </summary>
     /// <param name="field">The field to protect.</param>
-    /// <param name="storeId">Reads the store whose captcha settings apply; null for the global settings.</param>
+    /// <param name="storeId">Reads the store whose captcha settings apply; null for the global settings. When it returns an empty value, the strictest settings among the stores apply.</param>
     /// <param name="subject">Reads the login or e-mail the operation is about, to count requests per address.</param>
     /// <param name="operation">The operation name in the captcha settings; the field name by default.</param>
     public static FieldType RequireCaptcha(this FieldType field, Func<IResolveFieldContext, string> storeId = null, Func<IResolveFieldContext, string> subject = null, string operation = null)
@@ -47,12 +47,12 @@ public static class CaptchaFieldExtensions
             var guard = context.RequestServices?.GetService<ICaptchaGuard>();
             if (guard != null)
             {
-                var scopeId = storeId?.Invoke(context);
                 var result = await guard.CheckAsync(new CaptchaRequest
                 {
                     Operation = operationName,
-                    ScopeType = string.IsNullOrEmpty(scopeId) ? null : StoreScopeType,
-                    ScopeId = scopeId,
+                    // A store field left empty is not "no store": the guard then applies the strictest store, so omitting the id avoids nothing
+                    ScopeType = storeId == null ? null : StoreScopeType,
+                    ScopeId = storeId?.Invoke(context),
                     Subject = subject?.Invoke(context),
                 }, context.CancellationToken);
 

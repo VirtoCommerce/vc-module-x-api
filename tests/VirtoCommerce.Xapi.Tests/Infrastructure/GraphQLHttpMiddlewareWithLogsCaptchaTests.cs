@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using System.IO;
+using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
 using FluentAssertions;
@@ -49,6 +51,30 @@ public class GraphQLHttpMiddlewareWithLogsCaptchaTests
         context.Response.Headers[CaptchaConstants.ResultHeaderName].ToString().Should().Be(expectedHeader);
     }
 
+    [Theory]
+    [InlineData("mutation { required }", "required")]
+    [InlineData("mutation { unavailable }", "unavailable")]
+    [InlineData("mutation { change }", "")]
+    public async Task ABatch_Keeps200_AndNamesTheRefusalInTheHeader(string secondQuery, string expectedHeader)
+    {
+        var context = new DefaultHttpContext();
+        context.Response.Body = new MemoryStream();
+        var results = new List<ExecutionResult>();
+        foreach (var query in new[] { "{ item }", secondQuery })
+        {
+            results.Add(await new DocumentExecuter().ExecuteAsync(x =>
+            {
+                x.Schema = new TestSchema();
+                x.Query = query;
+            }));
+        }
+
+        await new TestMiddleware().WriteBatchAsync(context, results);
+
+        context.Response.StatusCode.Should().Be(StatusCodes.Status200OK);
+        context.Response.Headers[CaptchaConstants.ResultHeaderName].ToString().Should().Be(expectedHeader);
+    }
+
     private sealed class TestSchema : Schema
     {
         public TestSchema()
@@ -85,6 +111,11 @@ public class GraphQLHttpMiddlewareWithLogsCaptchaTests
         public Task WriteAsync(HttpContext context, ExecutionResult result)
         {
             return WriteJsonResponseAsync(context, result);
+        }
+
+        public Task WriteBatchAsync(HttpContext context, IList<ExecutionResult> results)
+        {
+            return WriteJsonResponseAsync(context, HttpStatusCode.OK, results);
         }
     }
 }

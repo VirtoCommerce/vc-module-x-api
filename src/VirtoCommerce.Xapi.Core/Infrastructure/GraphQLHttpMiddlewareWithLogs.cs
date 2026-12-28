@@ -107,6 +107,23 @@ namespace VirtoCommerce.Xapi.Core.Infrastructure
             return WriteJsonResponseAsync(context, (HttpStatusCode)captchaResult.GetHttpStatusCode(), result);
         }
 
+        /// <summary>
+        /// A batched request keeps its 200, because every operation of the batch has its own result, but the refusal is still named in the X-Captcha-Result header.
+        /// </summary>
+        protected override Task WriteJsonResponseAsync<TResult>(HttpContext context, HttpStatusCode httpStatusCode, TResult result)
+        {
+            if (result is IEnumerable<ExecutionResult> batch)
+            {
+                var refusals = batch.Select(GetCaptchaRefusal).Where(x => x != null).ToList();
+                if (refusals.Count > 0)
+                {
+                    context.Response.AddCaptchaResultHeader(refusals.Find(x => x.Status == CaptchaCheckStatus.Unavailable) ?? refusals[0]);
+                }
+            }
+
+            return base.WriteJsonResponseAsync(context, httpStatusCode, result);
+        }
+
         private static CaptchaCheckResult GetCaptchaRefusal(ExecutionResult result)
         {
             if (result?.Errors == null || result.Errors.Count == 0 || !result.Errors.All(x => x is CaptchaExecutionError))
