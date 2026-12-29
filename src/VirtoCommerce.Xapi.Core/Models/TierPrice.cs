@@ -10,6 +10,8 @@ namespace VirtoCommerce.Xapi.Core.Models
 {
     public partial class TierPrice : ValueObject, ITaxable, IHasTaxDetalization
     {
+        private const int _taxPercentRateDecimalDigits = 4;
+
         public TierPrice(Currency currency)
             : this(new Money(currency), 0)
         {
@@ -38,7 +40,7 @@ namespace VirtoCommerce.Xapi.Core.Models
         {
             get
             {
-                return _price ?? Price;
+                return _price ?? Price + Price * TaxPercentRate;
             }
             set
             {
@@ -114,9 +116,11 @@ namespace VirtoCommerce.Xapi.Core.Models
                 }
                 else
                 {
-                    if (ActualPrice.Amount > 0)
+                    // Rate is the tax on the tax line amount, which can differ from the discounted price
+                    var amount = taxRate.Line.Amount > 0 ? taxRate.Line.Amount : ActualPrice.Amount;
+                    if (amount > 0)
                     {
-                        TaxPercentRate = Math.Round(taxRate.Rate / ActualPrice.Amount, 4, MidpointRounding.AwayFromZero);
+                        TaxPercentRate = Math.Round(taxRate.Rate / amount, _taxPercentRateDecimalDigits, MidpointRounding.AwayFromZero);
                     }
                 }
 
