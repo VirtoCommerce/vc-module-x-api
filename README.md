@@ -63,6 +63,23 @@ With `RequireAuthorization` on:
 
 The option is read at startup. REST API documentation has its own option, `VirtoCommerce:Swagger:RequireAuthorization`.
 
+## Captcha for anonymous mutations
+A field that anyone can call and that sends an e-mail or creates an account can ask for a captcha. Call `RequireCaptcha` after the resolver is set:
+
+```csharp
+_ = schema.Mutation.AddField(FieldBuilder<object, bool>.Create("sendCallbackRequest", typeof(BooleanGraphType))
+    .Argument<NonNullGraphType<InputCallbackRequestType>>("command")
+    .ResolveAsync(async context => await SendAsync(context))
+    .FieldType
+    .RequireCaptcha(storeIdPath: "command.storeId", subjectPath: "command.email"));
+```
+
+* The operation is the field name. Without the Captcha module the field works as before; with it, the field is protected unless an administrator adds its name to `Captcha.ExcludedOperations`.
+* `storeIdPath` names the store whose captcha settings apply. If the request leaves it empty, the strictest settings among the stores apply.
+* `subjectPath` is the login or e-mail the operation is about: requests are counted for it. Name the address that receives the message.
+* The client sends the token in the `X-Captcha-Token` header. A refusal is an error with `extensions.captcha` (`code`, `provider`, `siteKey`, `action`).
+* When every root field is refused, the response is 403 (503 if the captcha provider is down) with the `X-Captcha-Result` header. A batched request keeps 200 and gets the header only.
+
 ## Request Telemetry
 Each GraphQL request is recorded on the ASP.NET Core server activity, which any configured OpenTelemetry exporter (Application Insights, OTLP) picks up:
 * Display name and `http.route`: `{method} graphql/{operation name}`, or `{method} graphql` when the operation has no name or cannot be determined (an unknown operation name, a document that does not parse).
